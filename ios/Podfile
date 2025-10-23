@@ -1,0 +1,54 @@
+# -------------------------------------------------------------
+# ✅ React Native 0.81+ compatible Podfile
+# Works on Apple Silicon (M1/M2/M3) and Intel Macs
+# Minimum iOS version forced to 16.0
+# -------------------------------------------------------------
+
+require_relative '../node_modules/react-native/scripts/react_native_pods'
+# require_relative '../node_modules/@react-native-community/cli-platform-ios/native_modules'
+
+platform :ios, '16.0'  # ✅ minimum iOS version
+
+prepare_react_native_project!
+
+linkage = ENV['USE_FRAMEWORKS']
+use_frameworks! :linkage => linkage.to_sym if linkage
+
+target 'CngMobile' do
+  config = use_native_modules!
+
+  # 🧩 Fix modular header issues for some Google libs
+  pod 'GoogleUtilities', :modular_headers => true
+  pod 'GoogleDataTransport', :modular_headers => true
+  pod 'nanopb', :modular_headers => true
+  pod 'FirebaseCore', :modular_headers => true
+  pod 'FirebaseInstallations', :modular_headers => true
+  pod 'FirebaseCoreExtension', :modular_headers => true
+  pod 'FirebaseCrashlytics', :modular_headers => true
+  pod 'FirebaseSessions', :modular_headers => true
+
+
+  use_react_native!(
+    :path => config[:reactNativePath],
+    :app_path => "#{Pod::Config.instance.installation_root}/..",
+#    :fabric_enabled => false,
+#    :hermes_enabled => false,
+#    :new_arch_enabled => false
+  )
+
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false
+    )
+
+    # ⚙️ Workaround for Flipper / M1 / Xcode caching and enforce iOS 16
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        # config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'  # ✅ force iOS 16
+      end
+    end
+  end
+end

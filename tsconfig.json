@@ -1,0 +1,17 @@
+{
+  "extends": "@react-native/typescript-config/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react",
+    "typeRoots": ["./node_modules/@types", "./src/@types"],
+    "types": ["react-native", "node"],
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "module": "es2020", // Set module to 'Node16'
+    "target": "es2020" // Or choose an appropriate target
+    // "moduleResolution": "node16", // Use Node16 for module resolution
+    // "esModuleInterop": true, // Optional, for compatibility with default imports
+    // "customConditions": ["node"] // Optional, for custom module conditions
+    // Other options...
+  }
+}

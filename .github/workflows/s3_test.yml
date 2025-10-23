@@ -1,0 +1,110 @@
+# name: Build React Native Android App and Upload to S3
+
+# on:
+#   push:
+#     branches:
+#       - development
+#   pull_request:
+#     branches:
+#       - development
+#   workflow_dispatch:
+#     branches:
+#       - development
+
+# jobs:
+#   build-android:
+#     runs-on: ubuntu-latest
+
+#     steps:
+#       # Check out the repository code
+#       - name: Checkout repository
+#         uses: actions/checkout@v4
+
+#       # Configure AWS credentials
+#       - name: Configure AWS Credentials
+#         uses: aws-actions/configure-aws-credentials@v2
+#         with:
+#           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+#           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+#           aws-region: ${{ secrets.AWS_REGION }}
+
+#       # Create and upload empty test file to S3
+#       - name: Create and upload test file to S3
+#         run: |
+#           touch test-connection.txt
+#           aws s3 cp test-connection.txt s3://${{ secrets.AWS_S3_BUCKET }}/test-connection-${{ github.sha }}.txt --acl private
+#         env:
+#           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+#           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+#           AWS_REGION: ${{ secrets.AWS_REGION }}
+
+#       # # Set up Node.js environment
+#       # - name: Setup Node.js
+#       #   uses: actions/setup-node@v4
+#       #   with:
+#       #     node-version: '22' # Node.js 22 as requested
+#       #     cache: 'yarn' # Or 'npm' if using npm
+
+#       # # Cache Yarn dependencies
+#       # - name: Cache node_modules
+#       #   uses: actions/cache@v3
+#       #   with:
+#       #     path: node_modules
+#       #     key: ${{ runner.os }}-node-${{ hashFiles('**/yarn.lock') }}
+#       #     restore-keys: |
+#       #       ${{ runner.os }}-node-
+
+#       # # Install dependencies
+#       # - name: Install dependencies
+#       #   run: yarn install --frozen-lockfile # Or npm install
+
+#       # # Set up JDK for Android
+#       # - name: Setup Java
+#       #   uses: actions/setup-java@v3
+#       #   with:
+#       #     java-version: '11'
+#       #     distribution: 'adopt'
+#       #     cache: 'gradle'
+
+#       # # Cache Gradle Wrapper
+#       # - name: Cache Gradle Wrapper
+#       #   uses: actions/cache@v3
+#       #   with:
+#       #     path: ~/.gradle/wrapper
+#       #     key: ${{ runner.os }}-gradle-wrapper-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+
+#       # # Cache Gradle Dependencies
+#       # - name: Cache Gradle Dependencies
+#       #   uses: actions/cache@v3
+#       #   with:
+#       #     path: ~/.gradle/caches
+#       #     key: ${{ runner.os }}-gradle-caches-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+#       #     restore-keys: |
+#       #       ${{ runner.os }}-gradle-caches-
+
+#       # # Make Gradle executable
+#       # - name: Make Gradle executable
+#       #   run: chmod +x ./android/gradlew
+
+#       # # Build the APK
+#       # - name: Build Android APK
+#       #   run: |
+#       #     cd android
+#       #     ./gradlew assembleRelease --no-daemon
+
+#       # # Upload APK to S3
+#       # - name: Upload APK to S3
+#       #   run: |
+#       #     aws s3 cp ./android/app/build/outputs/apk/release/app-release.apk s3://${{ secrets.AWS_S3_BUCKET }}/app-release-${{ github.sha }}.apk --acl private
+#       #   env:
+#       #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+#       #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+#       #     AWS_REGION: ${{ secrets.AWS_REGION }}
+
+#       # # Upload APK as GitHub artifact (optional, for debugging)
+#       # - name: Upload APK as artifact
+#       #   uses: actions/upload-artifact@v3
+#       #   with:
+#       #     name: app-release-apk
+#       #     path: ./android/app/build/outputs/apk/release/app-release.apk
+#       #     retention-days: 3

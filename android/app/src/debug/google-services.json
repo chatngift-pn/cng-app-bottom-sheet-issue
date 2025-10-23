@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1066119956759",
+    "project_id": "cng-cloud-message-dev",
+    "storage_bucket": "cng-cloud-message-dev.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1066119956759:android:fa85c4d5c7b281f0c4cf52",
+        "android_client_info": {
+          "package_name": "com.cngmobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkyor_A-zXb3QGYDlSxY_Z1h8GTgAHNy0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

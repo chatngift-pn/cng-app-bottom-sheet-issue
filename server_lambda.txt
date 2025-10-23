@@ -1,0 +1,19 @@
+
+uploadFile
+https://b4oejph3rhcqvdbmsxyxovibsy0iawvl.lambda-url.eu-central-1.on.aws/
+
+common-upload-s3-direct
+VALID_CATEGORIES = ['banners', 'help-chat']
+ENVIRONMENTS = ['dev', 'prod']
+https://g4v2gqzg6sln2nndia22gcrscy0bicgq.lambda-url.eu-central-1.on.aws/
+
+
+multiImageUpload(post feed)
+env: dev,prod
+https://iavulkip56z5ovgpsoyezseesu0kebnr.lambda-url.eu-central-1.on.aws/
+
+uploadAndCompressImage
+- chat profile image, cover upload
+https://kv3p5yklya6ath7jm4g45uk4ru0eiegr.lambda-url.eu-central-1.on.aws
+file: image/video
+env: dev,prod

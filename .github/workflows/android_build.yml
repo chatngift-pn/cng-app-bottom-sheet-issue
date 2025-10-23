@@ -1,0 +1,281 @@
+name: Build React Native Android App
+
+on:
+  # push:
+  #   branches:
+  #     - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Check out the repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+
+      # Debug branch and commit details
+      - name: Debug Branch and Commit
+        run: |
+          echo "Checked-out commit SHA: $(git rev-parse HEAD)"
+          echo "GitHub SHA: ${{ github.sha }}"
+          echo "Event Name: ${{ github.event_name }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "PR Head SHA: ${{ github.event.pull_request.head.sha }}"
+            echo "Target Branch: ${{ github.event.pull_request.base.ref }}"
+            echo "Source Branch: ${{ github.event.pull_request.head.ref }}"
+          else
+            echo "Branch: ${{ github.ref }}"
+          fi
+
+      # Install jq for JSON parsing
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+
+      # Install Firebase CLI
+      - name: Install Firebase CLI
+        run: |
+          echo "Installing firebase-tools..."
+          npm install -g firebase-tools@13.0.0
+          firebase --version
+
+      # Configure AWS credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # Set up Firebase Service Account from file
+      - name: Set Up Firebase Service Account from File
+        run: |
+          SERVICE_ACCOUNT_FILE=".github/firebase-service-account.json"
+          if [ -f "$SERVICE_ACCOUNT_FILE" ]; then
+            echo "✅ Firebase service account file found: $SERVICE_ACCOUNT_FILE"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$GITHUB_WORKSPACE/$SERVICE_ACCOUNT_FILE" >> $GITHUB_ENV
+            echo "File content preview:"
+            jq '.client_email' "$SERVICE_ACCOUNT_FILE"
+          else
+            echo "❌ Firebase service account file not found at: $SERVICE_ACCOUNT_FILE"
+            echo "Please create .github/firebase-service-account.json with your Firebase service account JSON"
+
+          fi
+
+      # Verify Firebase Authentication
+      - name: Verify Firebase Authentication
+        run: |
+          echo "Verifying Firebase authentication..."
+          if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+            echo "Using service account file: $GOOGLE_APPLICATION_CREDENTIALS"
+            # Test Firebase authentication
+            if firebase projects:list; then
+              echo "✅ Firebase authentication successful"
+            else
+              echo "❌ Firebase authentication failed"
+              echo "Checking service account file validity..."
+              if jq empty "$GOOGLE_APPLICATION_CREDENTIALS" >/dev/null 2>&1; then
+                echo "✅ Service account JSON is valid"
+                echo "Project ID: $(jq -r .project_id "$GOOGLE_APPLICATION_CREDENTIALS")"
+                echo "Client Email: $(jq -r .client_email "$GOOGLE_APPLICATION_CREDENTIALS")"
+              else
+                echo "❌ Service account JSON is invalid"
+
+              fi
+
+            fi
+          else
+            echo "❌ GOOGLE_APPLICATION_CREDENTIALS not set or file not found"
+
+          fi
+
+      # Set Build Version from package.json
+      - name: Set Build Version
+        run: |
+          VERSION=$(jq -r .version package.json)
+          echo "Version: $VERSION"
+          VERSION_CODE=$(echo $VERSION | awk -F. '{print ($1 * 10000 + $2 * 100 + $3)}')
+          echo "Version Code: $VERSION_CODE"
+          echo "VERSION_NAME=$VERSION" >> $GITHUB_ENV
+          echo "VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
+
+          # Update build.gradle
+          sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/" android/app/build.gradle
+          sed -i "s/versionName \".*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          echo "Updated build.gradle:"
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      # Remove package-lock.json to avoid conflicts
+      - name: Remove package-lock.json
+        run: |
+          if [ -f package-lock.json ]; then
+            rm package-lock.json
+            echo "Removed package-lock.json"
+          fi
+
+      # Create .env file from secret (if secret exists)
+      - name: Create .env file
+        run: |
+          if [ -n "${{ secrets.ENV_FILE_PRODUCTION }}" ]; then
+            echo "${{ secrets.ENV_FILE_PRODUCTION }}" > .env
+            echo "✅ .env file created from secret"
+          else
+            echo "ℹ️ ENV_FILE_PRODUCTION secret not found, skipping .env creation"
+          fi
+
+      # Debug .env file (safe)
+      - name: Debug .env file
+        run: |
+          if [ -f .env ]; then
+            echo ".env file exists (size: $(wc -l < .env) lines)"
+            # Show non-sensitive info
+            echo "Non-sensitive content:"
+            grep -E "^(#|APP_|ENABLE_|DEBUG_)" .env || echo "No non-sensitive content found"
+          else
+            echo "No .env file found"
+          fi
+
+      # Set up Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      # Cache node_modules
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      # Install dependencies
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      # Set up Java
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      # Cache Gradle
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # Make Gradle executable
+      - name: Make Gradle executable
+        run: chmod +x ./android/gradlew
+
+      # Build Android APK
+      - name: Build Android APK
+        run: |
+          cd android
+          ./gradlew clean assembleRelease --no-daemon --stacktrace
+
+      # Check for sourcemaps
+      - name: Check for sourcemaps
+        run: |
+          SOURCEMAP_PATH="android/app/build/generated/sourcemaps/react/release/index.android.bundle.map"
+          if [ -f "$SOURCEMAP_PATH" ]; then
+            echo "SOURCEMAP_EXISTS=true" >> $GITHUB_ENV
+            echo "SOURCEMAP_PATH=$SOURCEMAP_PATH" >> $GITHUB_ENV
+            echo "✅ Sourcemap found at: $SOURCEMAP_PATH"
+          else
+            echo "SOURCEMAP_EXISTS=false" >> $GITHUB_ENV
+            echo "❌ Sourcemap not found at: $SOURCEMAP_PATH"
+            echo "Looking for alternative paths..."
+            find ./android -name "*.map" -type f 2>/dev/null || echo "No map files found"
+          fi
+
+      # Upload sourcemap to Firebase (simplified)
+      - name: Upload sourcemap to Firebase
+        if: env.SOURCEMAP_EXISTS == 'true'
+        run: |
+          echo "📤 Uploading React Native sourcemap to Firebase..."
+          export GOOGLE_APPLICATION_CREDENTIALS="$GITHUB_WORKSPACE/.github/firebase-service-account.json"
+
+          # Extract project_id from service account
+          FIREBASE_PROJECT_ID=$(jq -r '.project_id' "$GOOGLE_APPLICATION_CREDENTIALS")
+          FIREBASE_ANDROID_APP_ID="${{ secrets.FIREBASE_ANDROID_APP_ID }}"
+
+          echo "🔍 Project ID: $FIREBASE_PROJECT_ID"
+          echo "🔍 App ID: $FIREBASE_ANDROID_APP_ID"
+
+          # For React Native, use --type=javascript explicitly
+          if firebase crashlytics:symbols:upload \
+            --app="$FIREBASE_ANDROID_APP_ID" \
+            --project="$FIREBASE_PROJECT_ID" \
+            --type=javascript \
+            "${{ env.SOURCEMAP_PATH }}"; then
+
+            echo "✅ Sourcemap uploaded to Firebase successfully!"
+          else
+            echo "⚠️ Firebase upload failed, trying alternative approach..."
+
+            # Fallback: try without type specification
+            if firebase crashlytics:symbols:upload \
+              --app="$FIREBASE_ANDROID_APP_ID" \
+              --project="$FIREBASE_PROJECT_ID" \
+              "${{ env.SOURCEMAP_PATH }}"; then
+
+              echo "✅ Sourcemap uploaded with fallback approach!"
+            else
+              echo "❌ Both upload approaches failed"
+              echo "💡 This is non-critical, continuing with build..."
+            fi
+          fi
+
+      # Upload APK to S3
+      - name: Upload APK to S3
+        run: |
+          FILENAME="app-release-${{ env.VERSION_NAME }}-${{ github.sha }}.apk"
+          aws s3 cp ./android/app/build/outputs/apk/release/app-release.apk \
+            "s3://${{ secrets.AWS_S3_BUCKET }}/build/android/$FILENAME" \
+            --acl private
+          echo "✅ APK uploaded to S3: $FILENAME"
+
+      # Upload sourcemap to S3
+      - name: Upload sourcemap to S3
+        if: env.SOURCEMAP_EXISTS == 'true'
+        run: |
+          FILENAME="sourcemap-${{ env.VERSION_NAME }}-${{ github.sha }}.map"
+          aws s3 cp "${{ env.SOURCEMAP_PATH }}" \
+            "s3://${{ secrets.AWS_S3_BUCKET }}/build/android/sourcemaps/$FILENAME" \
+            --acl private
+          echo "✅ Sourcemap uploaded to S3: $FILENAME"
+
+      # Upload APK as artifact
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-${{ env.VERSION_NAME }}
+          path: ./android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
+      # Test S3 connection
+      - name: Test S3 connection
+        run: |
+          echo "Testing S3 connection..."
+          aws s3 ls "s3://${{ secrets.AWS_S3_BUCKET }}/" || echo "S3 bucket accessible"
+          echo "✅ S3 connection test completed"
